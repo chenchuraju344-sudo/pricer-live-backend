@@ -9,25 +9,47 @@ app.use(express.json());
 const API_KEY = process.env.RAPIDAPI_KEY || 'b9368eaa78mshe41edf32aac7ccap116973jsne2837d63466d';
 const API_HOST = 'real-time-product-search-data13.p.rapidapi.com';
 
+// Helper function to extract product keywords from Short/Full URLs
+function cleanQuery(input) {
+    if (!input.startsWith('http')) return input;
+
+    try {
+        const urlObj = new URL(input);
+        const pathSegments = urlObj.pathname.split('/').filter(Boolean);
+        
+        // Find segment containing product slug
+        for (let seg of pathSegments) {
+            if (seg.length > 5 && !seg.includes('.') && seg !== 'p' && seg !== 'dp') {
+                return seg.replace(/-/g, ' ');
+            }
+        }
+    } catch (e) {
+        console.error("URL Parsing Error", e);
+    }
+    return input;
+}
+
 app.get('/api/search', async (req, res) => {
     try {
-        const query = req.query.q;
-        if (!query) {
-            return res.status(400).json({ success: false, message: 'Query parameter "q" is required' });
+        const rawQuery = req.query.q;
+        if (!rawQuery) {
+            return res.status(400).json({ success: false, message: 'Query is required' });
         }
 
-        // RapidAPI Real-Time Live Call
+        // Auto-extract keywords even if short link is provided
+        const searchQuery = cleanQuery(rawQuery);
+
         const response = await axios.get(`https://${API_HOST}/search.php`, {
-            params: { q: query },
+            params: { q: searchQuery },
             headers: {
                 'x-rapidapi-host': API_HOST,
                 'x-rapidapi-key': API_KEY
             }
         });
 
-        // Send REAL raw live data back to frontend
         res.json({
             success: true,
+            extractedQuery: searchQuery,
             data: response.data
         });
     } catch (error) {
